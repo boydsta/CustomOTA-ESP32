@@ -1,9 +1,13 @@
-# CustomOTA-ESP32 ![Version](https://img.shields.io/badge/Version-1.6.2-blue.svg)
+# CustomOTA-ESP32 ![Version](https://img.shields.io/badge/Version-1.6.3-blue.svg)
 
 ESP32 Over-The-Air firmware update library with dual partition backup system, filesystem updates, and a web interface.
 
 ![ESP32](https://img.shields.io/badge/ESP32-Compatible-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+## What's New in v1.6.3
+
+- **Depends on the `esp32async` AsyncTCP / ESPAsyncWebServer** - 1.6.2 named the `mathieucarbou` copies, which are no longer updated. Used alongside a library that depends on the `esp32async` copies (e.g. WebSerial), the build pulled in both and failed to compile.
 
 ## What's New in v1.6.2
 
@@ -48,14 +52,14 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 Add to your `platformio.ini`:
 ```ini
 lib_deps = 
-    mathieucarbou/AsyncTCP@^3.2.3
-    mathieucarbou/ESPAsyncWebServer@^3.1.1
+    esp32async/AsyncTCP@^3.2.3
+    esp32async/ESPAsyncWebServer@^3.1.1
     https://github.com/boydsta/CustomOTA-ESP32.git
 ```
 
 An unpinned URL always gets the latest `main`. For production builds, pin a release tag so a library update never changes your firmware unexpectedly:
 ```ini
-    https://github.com/boydsta/CustomOTA-ESP32.git#v1.6.2
+    https://github.com/boydsta/CustomOTA-ESP32.git#v1.6.3
 ```
 
 ### Staying on v1.3
@@ -63,13 +67,19 @@ An unpinned URL always gets the latest `main`. For production builds, pin a rele
 Pin the v1.3.0 tag:
 ```ini
 lib_deps =
-    mathieucarbou/AsyncTCP@^3.2.3
-    mathieucarbou/ESPAsyncWebServer@^3.1.1
+    esp32async/AsyncTCP@^3.2.3
+    esp32async/ESPAsyncWebServer@^3.1.1
     https://github.com/boydsta/CustomOTA-ESP32.git#v1.3.0
 ```
 Then delete `.pio/libdeps/<env>/CustomOTA` (or run `pio pkg update`) so PlatformIO fetches the pinned version instead of reusing the one it already downloaded.
 
 You can also pin an exact commit: `#<commit hash>` instead of `#v1.3.0`. 1.4.0 without `-D CUSTOM_OTA_PARTITIONS=1` builds the same code as 1.3, so pinning matters only if you want the library itself never to change.
+
+### Using a different AsyncTCP / ESPAsyncWebServer
+
+`library.json` depends on the `esp32async` packages, the maintained home of both libraries and the ones most other async libraries (e.g. WebSerial) depend on. PlatformIO always installs a library's listed dependencies, so if your project uses a different copy (another fork, or the old `mathieucarbou` packages), you end up with two copies and a failed build.
+
+To use your own copy, install CustomOTA manually (Option 2 below), delete the `"dependencies"` block from the copied `library.json`, and list your AsyncTCP / ESPAsyncWebServer in `lib_deps` yourself. They must provide the ESPAsyncWebServer 3.x API.
 
 ### Option 2: Manual Installation
 Copy the library to your project's `lib` folder:

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-04
+
+### Fixed
+- **Builds no longer pull in two copies of AsyncTCP and ESPAsyncWebServer.** 1.6.2 named the `mathieucarbou` packages as dependencies. Those stopped at their January 2025 releases (AsyncTCP 3.3.2, ESPAsyncWebServer 3.6.0) when the projects moved to the ESP32Async organisation. Libraries such as WebSerial depend on the `esp32async` packages, so a project using both got two copies of each, and the build failed with `passing 'const AsyncServer' as 'this' argument discards qualifiers`. `library.json`, the examples and the README now use `esp32async`.
+
+### Added
+- README: how to use a different copy of AsyncTCP / ESPAsyncWebServer.
+
 ## [1.6.2] - 2026-11-28
 
 ### Fixed

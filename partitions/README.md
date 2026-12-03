@@ -63,8 +63,8 @@ framework = arduino
 board_build.partitions = partitions.csv
 
 lib_deps = 
-    mathieucarbou/AsyncTCP@^3.2.3
-    mathieucarbou/ESPAsyncWebServer@^3.1.1
+    esp32async/AsyncTCP@^3.2.3
+    esp32async/ESPAsyncWebServer@^3.1.1
     https://github.com/boydsta/CustomOTA-ESP32.git
 ```
 

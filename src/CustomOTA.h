@@ -1,10 +1,10 @@
 /*
  * CustomOTA Library Header for ESP32
- * Version: 1.6.2
+ * Version: 1.6.3
  *
  * Author: Boyd Benton
  * Created: 2025
- * Last Updated: November 2026
+ * Last Updated: December 2026
  * 
  * Features:
  * - Dual firmware/filesystem OTA updates
@@ -21,6 +21,10 @@
  * - Serial upload boot partition correction
  * 
  * Version History:
+ * v1.6.3 (December 2026):
+ *   - Depends on esp32async AsyncTCP/ESPAsyncWebServer (the maintained home, also used by
+ *     WebSerial) instead of the mathieucarbou copies, which stopped at Jan 2025 releases
+ *
  * v1.6.2 (November 2026):
  *   - Saved backup info is read again: backup_ver is a string, but was checked with
  *     getBytesLength() (blobs only), so it was always skipped ("nvs_get_blob len fail")
@@ -130,8 +134,8 @@
 // Library version information
 #define CUSTOMOTA_VERSION_MAJOR 1
 #define CUSTOMOTA_VERSION_MINOR 6
-#define CUSTOMOTA_VERSION_PATCH 2
-#define CUSTOMOTA_VERSION_STRING "1.6.2"
+#define CUSTOMOTA_VERSION_PATCH 3
+#define CUSTOMOTA_VERSION_STRING "1.6.3"
 #define CUSTOMOTA_BUILD_DATE __DATE__
 #define CUSTOMOTA_BUILD_TIME __TIME__
 

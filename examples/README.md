@@ -54,8 +54,8 @@ board_build.partitions = partitions.csv
 ## Dependencies
 
 All examples use:
-- mathieucarbou/AsyncTCP@^3.2.3
-- mathieucarbou/ESPAsyncWebServer@^3.1.1
+- esp32async/AsyncTCP@^3.2.3
+- esp32async/ESPAsyncWebServer@^3.1.1
 - CustomOTA library
 
 ## Building Examples

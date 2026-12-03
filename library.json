@@ -1,6 +1,6 @@
 {
     "name": "CustomOTA",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "description": "Real-time compatible ESP32 OTA library with automatic backup detection, boot partition validation, dual partition support, filesystem updates, heap monitoring, enhanced rollback validation, and configurable restart delays",
     "keywords": [
         "ota",
@@ -35,12 +35,12 @@
     "homepage": "https://github.com/boydsta/CustomOTA-ESP32",
     "dependencies": [
         {
-            "owner": "mathieucarbou",
+            "owner": "esp32async",
             "name": "AsyncTCP",
             "version": "^3.2.3"
         },
         {
-            "owner": "mathieucarbou",
+            "owner": "esp32async",
             "name": "ESPAsyncWebServer",
             "version": "^3.1.1"
         }
