@@ -1,6 +1,6 @@
 /*
  * CustomOTA Library Header for ESP32
- * Version: 1.6.3
+ * Version: 1.7.0
  *
  * Author: Boyd Benton
  * Created: 2025
@@ -21,6 +21,12 @@
  * - Serial upload boot partition correction
  * 
  * Version History:
+ * v1.7.0 (December 2026):
+ *   - setThemeCSS(): the application's own CSS for the OTA page (/update/theme.css),
+ *     loaded after the built-in styles. Colours and font are --cota-* CSS variables
+ *   - setBackLink(): a plain "← Back" link replaces the Home button
+ *   - Neutral, compact default look; Upload is the main button, Rollback/Reboot secondary
+ *
  * v1.6.3 (December 2026):
  *   - Depends on esp32async AsyncTCP/ESPAsyncWebServer (the maintained home, also used by
  *     WebSerial) instead of the mathieucarbou copies, which stopped at Jan 2025 releases
@@ -133,9 +139,9 @@
 
 // Library version information
 #define CUSTOMOTA_VERSION_MAJOR 1
-#define CUSTOMOTA_VERSION_MINOR 6
-#define CUSTOMOTA_VERSION_PATCH 3
-#define CUSTOMOTA_VERSION_STRING "1.6.3"
+#define CUSTOMOTA_VERSION_MINOR 7
+#define CUSTOMOTA_VERSION_PATCH 0
+#define CUSTOMOTA_VERSION_STRING "1.7.0"
 #define CUSTOMOTA_BUILD_DATE __DATE__
 #define CUSTOMOTA_BUILD_TIME __TIME__
 
@@ -185,7 +191,10 @@ private:
     String _firmwareVersion;
     String _hardwareID;
     String _buildTimestamp;
-    
+    String _backUrl;   // Back link on the OTA page, stored JSON-escaped
+    String _backLabel;
+    const char* _themeCSS = ""; // setThemeCSS - not copied, must stay valid
+
     // Rollback support. Set by the background backup check and cleared by the upload handler
     // (AsyncTCP task), read by the web handlers, hence volatile.
     volatile bool _hasValidBackup;
@@ -280,6 +289,18 @@ public:
     void setFirmwareVersion(const char* version);
     void setHardwareID(const char* id);
     void setBuildTimestamp(const char* timestamp);
+
+    // Back link at the top of the OTA page (default: "/" labelled "Back"). Point it at the
+    // application's own settings or home page, e.g. setBackLink("/settings", "Settings").
+    // Pass "" (or nullptr) as url to hide the link. The label is shown as "← <label>".
+    // Url is capped at 128 characters, label at 40.
+    void setBackLink(const char* url, const char* label = "Back");
+
+    // CSS for the OTA page, loaded after its own styles so it overrides them. Usually just
+    // the theme variables, e.g. setThemeCSS(":root{--cota-accent:#ffd500;--cota-font:Arial}").
+    // The string is not copied: pass a string literal or other constant that stays valid.
+    // See "Styling the OTA Page" in the README for the variables and class names.
+    void setThemeCSS(const char* css) { _themeCSS = css ? css : ""; }
     void setRestartDelay(unsigned long delayMs); // Set restart delay for firmware updates
     void setUploadTimeout(unsigned long timeoutMs); // Abort an upload when no data arrives for this long (default: 30000ms)
     void setSpiffsFormatOnFailure(bool allowFormat); // Control SPIFFS formatting behavior on mount failure

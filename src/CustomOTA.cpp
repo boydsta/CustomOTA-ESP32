@@ -138,6 +138,8 @@ CustomOTA::CustomOTA() {
     _backupGen = 0;
     _backupSlotWritten = false;
     _backupCheckDelay = 5000; // Default 5 seconds after begin()
+    _backUrl = "/";        // Back link on the OTA page (setBackLink)
+    _backLabel = "Back";
     _updateType = 0; // Default to firmware
     _uploadError = false;
     _uploadComplete = false;
@@ -316,6 +318,15 @@ void CustomOTA::begin(AsyncWebServer* server, const char* username, const char* 
         handleUpdateUpload(request, filename, index, data, len, final);
     });
 
+    // Application theme (setThemeCSS), loaded last by the OTA page. No authentication:
+    // it holds nothing secret, and browsers may not send credentials for stylesheets.
+    _server->on("/update/theme.css", HTTP_GET, [this](AsyncWebServerRequest *request) {
+        AsyncWebServerResponse *response = request->beginResponse(200, "text/css",
+            (const uint8_t*)_themeCSS, strlen(_themeCSS));
+        response->addHeader("Cache-Control", "no-store");
+        request->send(response);
+    });
+
     COTA_DEBUG_PRINTLN("CustomOTA: Registering /update route");
     _server->on("/update", HTTP_GET, [this](AsyncWebServerRequest *request) {
         if (_authenticated && !request->authenticate(_username.c_str(), _password.c_str())) {
@@ -356,6 +367,37 @@ void CustomOTA::setFirmwareVersion(const char* version) {
 
 void CustomOTA::setHardwareID(const char* id) {
     _hardwareID = String(id);
+}
+
+// Escape a string for use inside a JSON string literal
+static String jsonEscape(const char* s) {
+    String out;
+    if (!s) {
+        return out;
+    }
+    for (; *s; s++) {
+        char c = *s;
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if ((unsigned char)c < 0x20) {
+            char buf[7];
+            snprintf(buf, sizeof(buf), "\\u%04x", (unsigned char)c);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+void CustomOTA::setBackLink(const char* url, const char* label) {
+    // Stored already escaped, as they only ever go out in the /update/status JSON.
+    // Capped so the status response can't overflow its buffer.
+    String u = url ? String(url).substring(0, 128) : String();
+    String l = label ? String(label).substring(0, 40) : String();
+    _backUrl = jsonEscape(u.c_str());
+    _backLabel = jsonEscape(l.c_str());
 }
 
 void CustomOTA::setBuildTimestamp(const char* timestamp) {
@@ -433,15 +475,26 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <title>Over The Air Update</title>
     <script>document.write('<link rel="stylesheet" href="/styles.css?v=' + Date.now() + '">');</script>
     <style>
-        /* Base styles - fallback if external CSS fails */
+        /* Theme variables - override them with setThemeCSS(), served as /update/theme.css */
+        :root {
+            --cota-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            --cota-fg: #222;       /* text */
+            --cota-bg: #fff;       /* page background */
+            --cota-panel: #f4f4f4; /* boxes, buttons, upload area */
+            --cota-border: #999;   /* box, button and divider borders */
+            --cota-accent: #4a90d9; /* progress bar, drag-over highlight, Upload button */
+            --cota-accent-fg: var(--cota-fg); /* text on the accent colour */
+        }
+
         body {
             font-size: 20px;
             text-align: left;
             height: 100%;
-            font-family: "Times New Roman", Times, serif;
+            font-family: var(--cota-font);
+            color: var(--cota-fg);
             margin: 0;
             padding: 15px;
-            background-color: white;
+            background-color: var(--cota-bg);
             box-sizing: border-box;
         }
         
@@ -451,25 +504,17 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
             margin-bottom: 20px;
         }
         
-        .button {
+        /* Back link - deliberately unstyled so it fits whatever project hosts the page */
+        .cota-back {
             display: inline-block;
-            border: 2px solid #000;
-            background-color: #007BFF;
-            color: white;
-            padding: 3px 5px;
-            font-size: 15px;
+            margin-bottom: 15px;
+            color: inherit;
             text-decoration: none;
-            width: 150px;
-            font-weight: bold;
-            text-align: center;
-            border-radius: 8px;
-            transition: background-color 0.3s;
-            margin: 0 10px;
-            font-family: "Times New Roman", Times, serif;
         }
-        
-        .button:hover {
-            background-color: #0056b3;
+
+        .cota-back:hover,
+        .cota-back:focus-visible {
+            text-decoration: underline;
         }
         
         .grey-button {
@@ -480,16 +525,52 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
             box-sizing: border-box;
             text-align: center;
             text-decoration: none;
-            background-color: #f0f0f0;
-            color: black;
-            border: 2px solid #000;
+            background-color: var(--cota-panel);
+            color: var(--cota-fg);
+            border: 2px solid var(--cota-border);
             border-radius: 5px;
             cursor: pointer;
-            font-family: "Times New Roman", Times, serif;
+            font-family: inherit;
         }
-        
-        .grey-button:hover {
-            background-color: #a5a3a3;
+
+        .grey-button:hover:not(:disabled) {
+            filter: brightness(0.9);
+        }
+
+        /* Main action (Upload) - large, filled in the accent colour once a file is chosen */
+        .grey-button.primary {
+            width: auto;
+            min-width: 12em;
+            padding: 10px 30px;
+            margin-left: 0;
+            font-weight: bold;
+        }
+
+        .grey-button.primary:not(:disabled) {
+            background-color: var(--cota-accent);
+            border-color: var(--cota-accent);
+            color: var(--cota-accent-fg);
+        }
+
+        /* Rarely needed actions (Rollback, Reboot) - small and quiet, at the right */
+        .cota-secondary {
+            margin-left: auto;
+        }
+
+        .grey-button.secondary {
+            width: auto;
+            font-size: 14px;
+            font-weight: normal;
+            padding: 2px 10px;
+            margin: 0 0 0 6px;
+            border-width: 1px;
+            background-color: transparent;
+            opacity: 0.8;
+        }
+
+        .grey-button.secondary:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
         }
         
         .grey-button:disabled {
@@ -499,22 +580,22 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         }
         
         .display-box {
-            border: 2px solid #000;
+            border: 2px solid var(--cota-border);
             padding: 20px;
             margin: 20px 0;
             font-size: 18px;
-            background-color: #f0f0f0;
+            background-color: var(--cota-panel);
             border-radius: 8px;
             width: calc(100% - 44px); /* Full width minus padding and border */
             box-sizing: border-box;
         }
         
         .full-width-box {
-            border: 2px solid #000;
-            padding: 25px;
-            margin: 20px 0;
+            border: 2px solid var(--cota-border);
+            padding: 12px 20px;
+            margin: 15px 0;
             font-size: 18px;
-            background-color: #f0f0f0;
+            background-color: var(--cota-panel);
             border-radius: 8px;
             width: 100%;
             box-sizing: border-box;
@@ -522,7 +603,7 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         
         hr {
             width: 100%;
-            border: 1px solid black;
+            border: 1px solid var(--cota-border);
             margin: 20px 0;
         }
         
@@ -535,26 +616,45 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
             font-size: 24px;
             margin: 20px 0 15px 0;
         }
+
+        /* Compact boxes: heading at the top, lines with no space between them */
+        .full-width-box h2 {
+            margin: 0 0 8px 0;
+        }
+
+        .full-width-box p {
+            margin: 0;
+        }
         
         /* Additional OTA-specific styles */
         .upload-area {
-            border: 2px solid #000;
+            border: 2px dashed var(--cota-border);
             border-radius: 8px;
-            padding: 30px;
+            padding: 12px;
             text-align: center;
             margin: 20px 0;
-            background-color: #f7f7f7;
+            background-color: var(--cota-panel);
             cursor: pointer;
-            transition: background-color 0.3s;
+            transition: filter 0.3s;
         }
-        
+
+        .upload-area h2 {
+            font-size: 20px;
+            margin: 0 0 2px 0;
+        }
+
+        .upload-area p {
+            margin: 0;
+            font-size: 16px;
+        }
+
         .upload-area:hover {
-            background-color: #e0e0e0;
+            filter: brightness(0.95);
         }
-        
+
         .upload-area.dragover {
-            background-color: #e0e0e0;
-            border-color: #007BFF;
+            filter: brightness(0.95);
+            border-color: var(--cota-accent);
         }
         
         .file-input {
@@ -565,15 +665,15 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
             position: relative;
             width: 100%;
             height: 30px;
-            background-color: #e0e0e0;
-            border: 2px solid #000;
+            background-color: var(--cota-panel);
+            border: 2px solid var(--cota-border);
             border-radius: 5px;
             margin: 20px 0;
         }
-        
+
         .bar {
             height: 100%;
-            background-color: #ffd500;
+            background-color: var(--cota-accent);
             width: 0%;
             border-radius: 3px;
             transition: width 0.3s ease-in-out;
@@ -586,15 +686,15 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
             transform: translateX(-50%);
             font-size: 16px;
             font-weight: bold;
-            color: black;
+            color: var(--cota-fg);
             line-height: 30px;
         }
-        
+
         .status {
             padding: 10px;
             margin: 15px 0;
             border-radius: 5px;
-            border: 2px solid #000;
+            border: 2px solid var(--cota-border);
             font-weight: bold;
         }
         
@@ -629,27 +729,26 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         }
         
         .radio-group {
-            margin: 20px 0;
+            margin: 0;
         }
-        
+
         .radio-group label {
             display: block;
-            margin-bottom: 15px;
-            font-size: 20px;
-            padding: 10px 0;
+            margin: 0;
+            padding: 2px 0;
         }
-        
+
         .radio-group input[type="radio"] {
-            margin-right: 15px;
-            transform: scale(1.5);
+            margin-right: 10px;
+            transform: scale(1.3);
         }
     </style>
+    <!-- Last, so the application's theme (setThemeCSS) overrides everything above -->
+    <link rel="stylesheet" href="/update/theme.css">
 </head>
 <body>
-    <div class="button-container">
-        <button class="button" onclick="window.location.href='/'">Home</button>
-    </div>
-    
+    <a id="cotaBack" class="cota-back" href="/">&larr; Back</a>
+
     <h1 id="deviceName">CustomOTA Update</h1>
     
     <div class="full-width-box">
@@ -696,18 +795,18 @@ const char COTA_OTA_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <div id="blockedMessage" class="status error" style="display: none;"></div>
 
     <div class="button-container">
-        <button class="grey-button" id="uploadBtn" onclick="uploadUpdate()" disabled>
+        <button class="grey-button primary" id="uploadBtn" onclick="uploadUpdate()" disabled>
             Upload
         </button>
-        <button class="grey-button" id="rollbackBtn" style="display: none;" onclick="rollbackFirmware()">
+        <!-- Rarely needed: kept small, to the right of Upload -->
+        <span class="cota-secondary">
+        <button class="grey-button secondary" id="rollbackBtn" style="display: none;" onclick="rollbackFirmware()" disabled>
             Rollback
         </button>
-        <button class="grey-button" id="noBackupBtn" style="display: none;" onclick="alert('Rollback functionality available - ESP32 dual partition system automatically preserves previous firmware')" title="ESP32 dual partition system automatically preserves previous firmware - rollback available when other partition has valid firmware">
-            Enable Rollback
-        </button>
-        <button class="grey-button" id="rebootBtn" onclick="rebootDevice()">
+        <button class="grey-button secondary" id="rebootBtn" onclick="rebootDevice()">
             Reboot
         </button>
+        </span>
     </div>
 )rawliteral"
 #if CUSTOM_OTA_PARTITIONS
@@ -716,7 +815,7 @@ R"rawliteral(
 
     <style>
         .pt-table { border-collapse: collapse; width: 100%; font-size: 16px; margin: 10px 0; }
-        .pt-table th, .pt-table td { border: 1px solid #000; padding: 4px 8px; text-align: left; }
+        .pt-table th, .pt-table td { border: 1px solid var(--cota-border); padding: 4px 8px; text-align: left; }
         .pt-table td.num { font-family: monospace; }
         .pt-table tr.pt-running td { font-weight: bold; }
         .pt-table tr.pt-changed td { background-color: #fff3cd; }
@@ -984,18 +1083,25 @@ R"rawliteral(
             document.getElementById('uploadBtn').disabled = cotaUpdateBlocked || cotaRemoteUpload || cotaUploading || !cotaSelectedFile;
             ['rebootBtn', 'rollbackBtn', 'ptApplyBtn'].forEach(id => {
                 const b = document.getElementById(id);
-                if (b && cotaUpdateBlocked) b.disabled = true;
-                else if (b && id !== 'ptApplyBtn') b.disabled = false; // ptApplyBtn is managed by ptShow()
+                if (!b) return;
+                if (id === 'ptApplyBtn') { if (cotaUpdateBlocked) b.disabled = true; return; } // otherwise managed by ptShow()
+                b.disabled = cotaUpdateBlocked || (id === 'rollbackBtn' && !cotaHasBackup);
             });
         }
 
-        // Rollback button. The device checks its backup slot in the background a few seconds
-        // after starting, so show neither button until that check has finished.
+        // Rollback button: shown wherever rollback is possible, greyed out until the backup
+        // slot holds a verified previous firmware - i.e. after the next firmware update.
+        // The device checks the slot in the background a few seconds after starting.
+        // Call before applyGate(), which sets the disabled state from cotaHasBackup.
+        let cotaHasBackup = false;
         function applyBackup(s) {
             if (!s.canRollback) return;
-            const checked = s.backupChecked !== false;
-            document.getElementById('rollbackBtn').style.display = s.hasBackup ? '' : 'none';
-            document.getElementById('noBackupBtn').style.display = (checked && !s.hasBackup) ? '' : 'none';
+            const b = document.getElementById('rollbackBtn');
+            cotaHasBackup = !!s.hasBackup;
+            b.style.display = '';
+            b.title = cotaHasBackup ? 'Restart into the previous firmware'
+                : (s.backupChecked === false ? 'Checking the previous firmware...'
+                : 'No previous firmware to roll back to - available after the next firmware update');
         }
 
         // The gate, upload state and backup can change while the page is open (e.g. key
@@ -1016,6 +1122,14 @@ R"rawliteral(
                     if (s.hardwareID) {
                         document.getElementById('deviceName').textContent = s.hardwareID;
                         document.title = s.hardwareID + ' - OTA Update';
+                    }
+                    const back = document.getElementById('cotaBack');
+                    if (s.backUrl) {
+                        back.href = s.backUrl;
+                        back.textContent = '← ' + (s.backLabel || 'Back');
+                        back.hidden = false;
+                    } else if (s.backUrl === '') {
+                        back.hidden = true; // setBackLink("") - no back link
                     }
                     document.getElementById('libVersion').textContent = 'CustomOTA v' + s.libraryVersion;
                     document.getElementById('fwVersion').textContent = s.version || 'Unknown';
@@ -1640,7 +1754,7 @@ void CustomOTA::handleRollback(AsyncWebServerRequest *request) {
 
 void CustomOTA::handleStatus(AsyncWebServerRequest *request) {
     // HEAP OPTIMIZATION: Use efficient JSON building with minimal String operations
-    char jsonBuffer[1024]; // Room for the application's blocked reason
+    char jsonBuffer[1536]; // Room for the application's blocked reason and the back link
     size_t freeHeap = ESP.getFreeHeap();
     size_t totalHeap = ESP.getHeapSize();
     size_t heapPercent = (freeHeap * 100) / totalHeap;
@@ -1672,6 +1786,8 @@ void CustomOTA::handleStatus(AsyncWebServerRequest *request) {
         "\"restartPending\":%s,"
         "\"updateAllowed\":%s,"
         "\"blockedReason\":\"%s\","
+        "\"backUrl\":\"%s\","
+        "\"backLabel\":\"%s\","
         "\"libraryVersion\":\"" CUSTOMOTA_VERSION_STRING "\""
         "}",
         _updateInProgress ? "true" : "false",
@@ -1694,7 +1810,9 @@ void CustomOTA::handleStatus(AsyncWebServerRequest *request) {
         canRollback ? "true" : "false",
         _restartPending ? "true" : "false",
         _updateAllowed ? "true" : "false",
-        _updateAllowed ? "" : blockedReason()
+        _updateAllowed ? "" : blockedReason(),
+        _backUrl.c_str(),
+        _backLabel.c_str()
     );
     
     request->send(200, "application/json", jsonBuffer);

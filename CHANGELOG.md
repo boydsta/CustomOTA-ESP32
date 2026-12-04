@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-05
+
+### Added
+- **`setBackLink(url, label)`** sets where the link at the top of the OTA page goes and what it says (default: `/`, "Back"). Pass `""` to hide it. Use it when the application's own page is not at `/`.
+- **`setThemeCSS(css)`** gives the OTA page the application's own CSS, served at `/update/theme.css` and loaded after the built-in styles. The page's colours and font are now CSS variables (`--cota-font`, `--cota-fg`, `--cota-bg`, `--cota-panel`, `--cota-border`, `--cota-accent`), so most projects only need one line. See "Styling the OTA Page" in the README.
+
+### Changed
+- **The OTA page's Home button is now a plain "← Back" text link.** The button had its own look (blue fill, black border, Times New Roman), which didn't match the projects that use the library. The link takes its colour and font from the page.
+- **The OTA page has a neutral default look**: system font instead of Times New Roman, grey borders instead of black, and a blue progress bar instead of yellow. Projects that want the old look can set it back with `setThemeCSS()`.
+- **The Firmware Information and Update Type boxes are compact**, with no space between lines, so the page needs less scrolling.
+- **Upload is the main button:** larger, and filled in the accent colour once a file is chosen. New variable `--cota-accent-fg` sets its text colour. Rollback and Reboot, which are rarely needed, are now small buttons at the right.
+- **The file selection box is smaller.**
+- **No more "Enable Rollback" button.** It appeared when there was no previous firmware to roll back to, and only showed a message (wrongly saying rollback was available). Now Rollback is always shown, greyed out until the next firmware update gives it something to roll back to; hovering explains why.
+
 ## [1.6.3] - 2026-12-04
 
 ### Fixed

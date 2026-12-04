@@ -1,9 +1,15 @@
-# CustomOTA-ESP32 ![Version](https://img.shields.io/badge/Version-1.6.3-blue.svg)
+# CustomOTA-ESP32 ![Version](https://img.shields.io/badge/Version-1.7.0-blue.svg)
 
 ESP32 Over-The-Air firmware update library with dual partition backup system, filesystem updates, and a web interface.
 
 ![ESP32](https://img.shields.io/badge/ESP32-Compatible-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+## What's New in v1.7.0
+
+- **The OTA page can match your application** - `setThemeCSS()` gives the page your own CSS. Its colours and font are CSS variables, so one line is usually enough. See [Styling the OTA Page](#styling-the-ota-page).
+- **Back link instead of a Home button** - A plain "← Back" link. `setBackLink()` sets where it goes and what it says, or hides it.
+- **Neutral, more compact page** - System font, grey borders and less space, so it fits on one screen. Upload is the main button; Rollback and Reboot, rarely needed, are small at the right. Every project's OTA page looks different after updating.
 
 ## What's New in v1.6.3
 
@@ -59,7 +65,7 @@ lib_deps =
 
 An unpinned URL always gets the latest `main`. For production builds, pin a release tag so a library update never changes your firmware unexpectedly:
 ```ini
-    https://github.com/boydsta/CustomOTA-ESP32.git#v1.6.3
+    https://github.com/boydsta/CustomOTA-ESP32.git#v1.7.0
 ```
 
 ### Staying on v1.3
@@ -183,6 +189,8 @@ ota.setSpiffsFormatOnFailure(false); // Never auto-format SPIFFS
 - `setCredentials(username, password)` - Enable authentication
 - `setFirmwareVersion(version)` - Set version display
 - `setHardwareID(id)` - Set the device name shown as the OTA page heading and browser tab title
+- `setBackLink(url, label = "Back")` - Where the "← Back" link at the top of the OTA page goes (default: `/`), e.g. `setBackLink("/settings", "Settings")`. Pass `""` to hide it
+- `setThemeCSS(css)` - CSS for the OTA page, loaded after its own styles. See [Styling the OTA Page](#styling-the-ota-page)
 
 ### Advanced Configuration Methods
 - `setRestartDelay(unsigned long delayMs)` - Delay between replying to the browser and restarting, after a firmware update, reboot or rollback (default: 3000ms)
@@ -376,11 +384,72 @@ What the check refuses: a file that isn't a valid table, overlaps, misalignment 
 
 **Risks:** the partition table has no backup copy. If power is lost during the write (well under a second) the device will not boot until it is reflashed over USB. Filesystems are not erased; the app must format the new one on first boot (`SPIFFS.begin(true)`), which can take 10-20 s. Do this before arming a task watchdog.
 
-## Customizing the Page
+## Styling the OTA Page
 
-The page is the `COTA_OTA_PAGE` constant in `src/CustomOTA.cpp`, with its CSS in the `<style>` block near the top. Edit it there and rebuild. It also loads `/styles.css` from your own web server if you provide one, so you can restyle it without changing the library.
+The OTA page has a plain, neutral look by default. To make it match the rest of your application, give it your own CSS with `setThemeCSS()`. You don't need to change the library.
 
-Device-specific values are not in the HTML: the page's script fills them in from `/update/status`.
+### Quick start: set the theme variables
+
+Most projects only need to set a few colours and a font:
+
+```cpp
+ota.setThemeCSS(":root{--cota-accent:#ffd500;--cota-font:Arial,sans-serif}");
+ota.setBackLink("/settings", "Settings");   // where "← Back" goes (default "/")
+ota.begin(&server);
+```
+
+| Variable | Default | Used for |
+|---|---|---|
+| `--cota-font` | `system-ui, sans-serif` | All text |
+| `--cota-fg` | `#222` | Text colour |
+| `--cota-bg` | `#fff` | Page background |
+| `--cota-panel` | `#f4f4f4` | Boxes, buttons, upload area, empty progress bar |
+| `--cota-border` | `#999` | Box, button, table and divider borders |
+| `--cota-accent` | `#4a90d9` | Progress bar fill, drag-over highlight, Upload button |
+| `--cota-accent-fg` | same as `--cota-fg` | Text on the Upload button |
+
+Leave out any variable you don't want to change. The progress percentage sits on top of the accent colour in `--cota-fg`, so choose an accent with enough contrast against your text colour. To give the Upload button a different colour from the progress bar, style `.grey-button.primary:not(:disabled)`.
+
+### Going further: any CSS
+
+`setThemeCSS()` accepts any CSS, not only variables. It loads after the page's own styles, so your rules win over the built-in ones when they use the same selector. For example, a dark theme with square corners:
+
+```cpp
+static const char OTA_THEME[] = R"css(
+:root { --cota-fg:#eee; --cota-bg:#111; --cota-panel:#222; --cota-border:#555; --cota-accent:#2e7d32; }
+.full-width-box, .grey-button, .upload-area, .bar-container, .status { border-radius:0; }
+)css";
+
+ota.setThemeCSS(OTA_THEME);
+```
+
+To pull in your application's whole stylesheet, import it: `setThemeCSS("@import url(/app.css);")`. Only rules on plain elements (`body`, `h1`, `a`, ...) and the classes below will apply, because your stylesheet doesn't know the OTA page's other markup.
+
+Elements you can style:
+
+| Selector | What it is |
+|---|---|
+| `body`, `h1`, `h2`, `hr` | Page, device name heading, section headings, dividers |
+| `.cota-back` | The "← Back" link |
+| `.full-width-box` | Information and section boxes |
+| `.grey-button` | Upload, Reboot, Rollback and other buttons |
+| `.grey-button.primary` | The Upload button (the main action) |
+| `.grey-button.secondary` | Rollback and Reboot: small, at the right, as they are rarely needed |
+| `.upload-area` | File drop zone (`.dragover` while a file is dragged over it) |
+| `.bar-container`, `.bar`, `.bar-text` | Progress bar track, fill and percentage |
+| `.status.success`, `.status.error`, `.status.info` | Result messages |
+| `.radio-group` | Firmware / filesystem choice |
+| `.pt-table` | Partition table (partition editor builds only) |
+
+### Rules
+
+- **The string is not copied.** Pass a string literal or a `static const char[]`, not a `String` or a stack buffer that goes out of scope.
+- **It is served at `/update/theme.css`** without authentication, so don't put anything secret in it. It is sent with `Cache-Control: no-store`, so a firmware update with a new theme shows up straight away.
+- **Older hook:** the page also loads `/styles.css` from your own web server if you serve one. That loads *before* the built-in styles, so the built-in styles win wherever both set the same thing. For new projects, use `setThemeCSS()` instead.
+
+### Changing the page itself
+
+To change the page's layout or text, edit the `COTA_OTA_PAGE` constant in `src/CustomOTA.cpp` and rebuild. Device-specific values are not in the HTML: the page's script fills them in from `/update/status`.
 
 ## File Structure
 ```
